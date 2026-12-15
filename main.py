@@ -30,6 +30,7 @@ from langchain_core.runnables import RunnablePassthrough
 from langchain_core.output_parsers import StrOutputParser
 from dotenv import load_dotenv
 
+from config import APP_MODEL
 from feedback_store import init_db, insert_feedback
 
 load_dotenv()
@@ -39,14 +40,14 @@ from openinference.instrumentation.langchain import LangChainInstrumentor
 
 tracer_provider = register(
     project_name="SelfHealingRAG",
-    endpoint=os.getenv("PHOENIX_COLLECTOR_ENDPOINT", "http://127.0.0.1:6006/v1/traces"),
+    endpoint=os.getenv("PHOENIX_COLLECTOR_ENDPOINT", "http://127.0.0.1:6007/v1/traces"),
     batch=True,
 )
 LangChainInstrumentor().instrument(tracer_provider=tracer_provider)
 
 
 # --- MLflow setup ---
-MLFLOW_TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI", "http://127.0.0.1:5000")
+MLFLOW_TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI", "http://127.0.0.1:5001")
 mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
 mlflow.set_experiment("self-healing-rag")
 
@@ -81,7 +82,7 @@ def get_embeddings():
 # per-model — were being hit routinely under normal eval/CI load; see DEBUGGING_LOG.md
 # Case 07). Gemini's free tier (Google AI Studio) has no ongoing cost and higher headroom.
 PRIMARY_LLM_PROVIDER = "gemini"
-PRIMARY_LLM_MODEL = "gemini-3.6-flash"  # gemini-2.0-flash was retired; API's own 404 pointed here
+PRIMARY_LLM_MODEL = APP_MODEL  # defined once in config.py
 FALLBACK_LLM_MODEL = "gpt-3.5-turbo"  # OpenAI fallback — kept wired even at $0 balance in
 # case credits get added later; costs nothing to leave it in place.
 

@@ -21,7 +21,7 @@ mlflow.set_experiment("Self_Healing_Monitor")
 
 MAX_HEALING_ATTEMPTS = 2
 ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "")
-RAG_APP_URL = os.getenv("RAG_APP_URL", "http://127.0.0.1:8000")
+RAG_APP_URL = os.getenv("RAG_APP_URL", "http://127.0.0.1:8001").rstrip("/")
 
 # Strategy bank to attempt sequentially if baseline drops
 HEALING_STRATEGIES = [
@@ -49,7 +49,13 @@ def check_questions_staleness(baseline, current_questions_hash):
 def run_eval_and_get_scores():
     """Runs eval.py as a subprocess and pulls the latest MLflow run's metrics."""
     print("Running evaluation...")
-    subprocess.run([sys.executable, "eval.py"], check=True)
+    try:
+        subprocess.run([sys.executable, "eval.py"], check=True)
+    except subprocess.CalledProcessError as e:
+        # eval.py dies when /chat 500s (e.g. LLM quota exhausted). Empty scores are read by
+        # eval_unavailable() as "no evaluation", not as degraded quality.
+        print(f"eval.py failed (exit {e.returncode}); treating the evaluation as unavailable.")
+        return {}
 
     client = mlflow.tracking.MlflowClient()
     experiment = client.get_experiment_by_name("Event_Chatbot_Evaluations")
@@ -66,6 +72,12 @@ def _is_missing(value):
     (rate limits, timeouts, parse errors), and `NaN < threshold` is always False in
     Python, so an unguarded comparison would silently treat a failed eval as healthy."""
     return value is None or (isinstance(value, float) and math.isnan(value))
+
+def eval_unavailable(scores):
+    """True when NO tracked metric has a value: the evaluator itself failed (quota, outage),
+    which says nothing about answer quality. Healing would only burn more quota, and a
+    rebuilt index cannot fix it."""
+    return all(_is_missing(scores.get(name)) for name, _ in TRACKED_METRICS)
 
 TRACKED_METRICS = [
     ("faithfulness", "faithfulness_min"),
@@ -124,6 +136,12 @@ def apply_healing_strategy(strategy, issues):
 
         mlflow.log_metric("healing_triggered", 1)
 
+def _stop_eval_unavailable():
+    print(" EVALUATION UNAVAILABLE: no metric could be computed (eval.py crashed, or the LLM is out of quota or down; see the error above).")
+    print("This is not a quality problem, so no healing is attempted. Fix the evaluator and re-run.")
+    mlflow.set_tag("eval_unavailable", True)
+    sys.exit(2)
+
 def run_monitor():
     baseline = load_baseline()
 
@@ -138,6 +156,9 @@ def run_monitor():
         # 1. Initial Evaluation Pass
         current_scores = run_eval_and_get_scores()
         print(f"\nCurrent scores: {current_scores}")
+
+        if eval_unavailable(current_scores):
+            _stop_eval_unavailable()
 
         issues = check_degradation(current_scores, baseline)
         loggable_metrics = {k: v for k, v in current_scores.items() if isinstance(v, (int, float))}
@@ -159,6 +180,8 @@ def run_monitor():
 
             print("\n Verifying post-healing scores...")
             healed_scores = run_eval_and_get_scores()
+            if eval_unavailable(healed_scores):
+                _stop_eval_unavailable()
             healed_issues = check_degradation(healed_scores, baseline)
 
             if not healed_issues:

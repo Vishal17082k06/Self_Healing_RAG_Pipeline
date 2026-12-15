@@ -11,7 +11,8 @@ from datasets import Dataset
 from ragas import evaluate
 from ragas.metrics import faithfulness, answer_relevancy, context_precision, context_recall
 from ragas.run_config import RunConfig
-from langchain_google_genai import ChatGoogleGenerativeAI
+from config import JUDGE_MODEL
+from gemini_judge import RagasSafeGemini
 from langchain_huggingface import HuggingFaceEmbeddings
 from dotenv import load_dotenv
 
@@ -23,10 +24,10 @@ load_dotenv()
 # dependency. Groq was dropped entirely (see main.py) after its free-tier rate limits (8000
 # TPM / 200000 TPD, account-wide) were being hit routinely under normal eval/CI load — see
 # DEBUGGING_LOG.md Case 07.
-JUDGE_LLM_MODEL = "gemini-3.6-flash"  # gemini-2.0-flash was retired; API's own 404 pointed here
+JUDGE_LLM_MODEL = JUDGE_MODEL  # defined once in config.py
 JUDGE_EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 
-judge_llm = ChatGoogleGenerativeAI(model=JUDGE_LLM_MODEL, temperature=0, google_api_key=os.getenv("GEMINI_API_KEY"))
+judge_llm = RagasSafeGemini(model=JUDGE_LLM_MODEL, temperature=0, google_api_key=os.getenv("GEMINI_API_KEY"))
 judge_embeddings = HuggingFaceEmbeddings(model_name=JUDGE_EMBEDDING_MODEL)
 judge_run_config = RunConfig(max_workers=2, max_wait=90, max_retries=5)
 
@@ -40,7 +41,7 @@ judge_run_config = RunConfig(max_workers=2, max_wait=90, max_retries=5)
 # never exercised at all; it also cuts this metric's call volume by 3x.
 answer_relevancy.strictness = 1
 
-mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", "http://127.0.0.1:5000"))
+mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", "http://127.0.0.1:5001"))
 mlflow.set_experiment("Event_Chatbot_Evaluations")
 
 def run_evaluation():
@@ -57,7 +58,7 @@ def run_evaluation():
         expects_refusal = item.get("expects_refusal", False)
 
         response = requests.post(
-        "http://127.0.0.1:8000/chat",
+        os.getenv("RAG_APP_URL", "http://127.0.0.1:8001").rstrip("/") + "/chat",
         json={"question": question}
         )
         result = response.json()

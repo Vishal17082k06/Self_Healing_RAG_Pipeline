@@ -52,3 +52,34 @@ def test_multiple_nan_metrics_all_reported():
     scores = {**HEALTHY_SCORES, "faithfulness": math.nan, "context_recall": math.nan}
     issues = check_degradation(scores, BASELINE)
     assert len(issues) == 2
+
+
+# --- eval unavailable (quota / outage) must NOT trigger healing -------------------------
+import subprocess
+import monitor
+from monitor import eval_unavailable
+
+
+def test_eval_unavailable_when_every_tracked_metric_is_nan():
+    scores = {k: math.nan for k in HEALTHY_SCORES}
+    assert eval_unavailable(scores) is True
+
+
+def test_eval_unavailable_when_no_scores_at_all():
+    assert eval_unavailable({}) is True
+
+
+def test_eval_available_when_only_some_metrics_are_nan():
+    # Partial NaN is still a real (degraded) result, so healing logic should see it.
+    assert eval_unavailable({**HEALTHY_SCORES, "faithfulness": math.nan}) is False
+
+
+def test_eval_available_when_scores_are_healthy():
+    assert eval_unavailable(HEALTHY_SCORES) is False
+
+
+def test_failed_eval_subprocess_returns_empty_scores_instead_of_crashing(monkeypatch):
+    def boom(*a, **k):
+        raise subprocess.CalledProcessError(1, "eval.py")
+    monkeypatch.setattr(monitor.subprocess, "run", boom)
+    assert monitor.run_eval_and_get_scores() == {}

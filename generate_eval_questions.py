@@ -6,14 +6,15 @@ import re
 from datetime import datetime, timezone
 
 from dotenv import load_dotenv
-from langchain_groq import ChatGroq
+from config import JUDGE_MODEL
+from langchain_google_genai import ChatGoogleGenerativeAI
 
 load_dotenv()
 
 SOURCE_DOC_PATH = "data/event_schedule.md"
 QUESTIONS_PATH = "test_questions.json"
 META_PATH = "test_questions.meta.json"
-GENERATION_MODEL = "llama-3.3-70b-versatile"
+GENERATION_MODEL = JUDGE_MODEL  # defined once in config.py
 
 
 def hash_text(text):
@@ -87,7 +88,7 @@ Respond with ONLY the JSON array."""
 
 
 def generate_questions(doc_text, num_questions, num_refusals):
-    llm = ChatGroq(model=GENERATION_MODEL, temperature=0.3, api_key=os.getenv("GROQ_API_KEY"))
+    llm = ChatGoogleGenerativeAI(model=GENERATION_MODEL, temperature=0.3, google_api_key=os.getenv("GEMINI_API_KEY"))
     prompt = build_prompt(doc_text, num_questions, num_refusals)
     response = llm.invoke(prompt)
     return parse_llm_questions(response.content)
