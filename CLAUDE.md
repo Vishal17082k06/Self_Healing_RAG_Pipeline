@@ -22,6 +22,12 @@ uvicorn main:app --reload
 docker compose up -d
 ```
 
+**Host ports are shifted (+1 / Phoenix +1)**: app `8001`, MLflow `5001`, Phoenix UI `6007`,
+Phoenix OTLP `4318` — because a separate stray Docker stack inside Ubuntu WSL auto-starts
+on boot and holds 8000/5000/6006/4317 (see `DEBUGGING_LOG.md` Case 14). Container-internal
+ports and service-to-service URLs (`mlflow:5000`, `phoenix:6006`) are unchanged, so Jenkins
+(which uses `docker compose exec`) is unaffected. Host-side clients read `.env`.
+
 Copy `.env.example` to `.env` and fill in keys before running. `ADMIN_TOKEN` protects
 the `/admin/reload-index` endpoint that the monitor uses to trigger hot-swaps.
 
@@ -37,12 +43,25 @@ pytest -v
 ## Evaluation and self-healing
 
 ```bash
-python eval.py      # Runs test_questions.json against a live /chat endpoint (localhost:8000), scores with Ragas, logs to MLflow
+python eval.py      # Runs test_questions.json against a live /chat endpoint (localhost:8001 on the host — see port note below), scores with Ragas, logs to MLflow
 python monitor.py   # Runs eval.py, checks scores against baseline_metrics.json thresholds, self-heals on degradation
 ```
 
 Both require the app (`main.py`) to already be running and reachable, since `eval.py`
 calls the live `/chat` endpoint rather than importing the chain directly.
+
+**Judge and quota notes:** the Ragas judge is Gemini, wrapped by `gemini_judge.py`
+(`RagasSafeGemini`) because `ragas==0.1.21` passes a per-call `temperature` that the pinned
+`langchain-google-genai==0.0.11` rejects (every metric came back NaN — Case 15); the wrapper is
+verified against live Gemini. Gemini free-tier limits are PER MODEL (AI Studio > rate limits):
+`gemini-3.6-flash` allows only 20 req/day, so the app uses `gemini-3.1-flash-lite` and the
+judge `gemini-3.5-flash-lite` (500/day each), set once in `config.py` (env overrides
+`GEMINI_APP_MODEL` / `GEMINI_JUDGE_MODEL`). Check eval output for `Exception raised` / NaN —
+exit code 0 does not mean success. `monitor.py` exits 2 with "EVALUATION UNAVAILABLE" (no
+healing) when no metric can be computed. `pyarrow`/`pandas`/`posthog` are pinned on purpose
+(Cases 16, 17). The OpenAI fallback model `gpt-3.5-turbo` is deprecated. A deferred
+deep-learning evaluator project lives in `dl_eval/` (see `PLAN.md`); it is research, not part
+of this app, and is not started.
 
 **Self-healing loop** (`monitor.py`):
 1. Runs eval, pulls latest Ragas metrics from MLflow (`Event_Chatbot_Evaluations` experiment).
@@ -60,7 +79,7 @@ poor answers. Use `answer_relevancy_answerable` instead — see the note in
 `baseline_metrics.json`.
 
 **Golden eval set** (`test_questions.json`) is generated from `data/event_schedule.md` by
-`python generate_eval_questions.py` — it only calls the LLM when the source doc's hash has
+`python generate_eval_questions.py` (Gemini) — it only calls the LLM when the source doc's hash has
 changed since the last run (tracked in `test_questions.meta.json`); `--force` overrides.
 Regenerating does **not** auto-update `baseline_metrics.json` — `monitor.py` warns (does
 not fail the build) if `test_questions.json`'s hash no longer matches
@@ -96,7 +115,7 @@ gated) is the only way to trigger this outside of process start; `monitor.py` ca
 remotely over HTTP after a successful healing rebuild, treating the app as a separate
 running service rather than importing it.
 
-**LLM fallback chain** — Gemini (`gemini-2.0-flash`) is primary, free-tier with no ongoing
+**LLM fallback chain** — Gemini (`gemini-3.1-flash-lite`, see `config.py`) is primary, free-tier with no ongoing
 cost; OpenAI (`gpt-3.5-turbo`) is the fallback, both at request-init time (`get_llm()`) and
 per-request if the primary call throws (`/chat` endpoint's inner try/except). Which path
 was used gets logged to MLflow (`fallback_triggered`, `actual_llm_used`). Groq was dropped

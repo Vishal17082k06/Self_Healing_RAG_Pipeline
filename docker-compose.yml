@@ -5,8 +5,8 @@ services:
     image: arizephoenix/phoenix:latest
     #container_name: arize_phoenix
     ports:
-      - "6006:6006"
-      - "4317:4317"
+      - "6007:6006"
+      - "4318:4317"
     volumes:
       - ./phoenix_data:/mnt/data
     environment:
@@ -17,7 +17,7 @@ services:
     image: ghcr.io/mlflow/mlflow:latest
     #container_name: mlflow_server
     ports:
-      - "5000:5000"
+      - "5001:5000"
     volumes:
       - ./mlflow_data:/mlflow
     command: >
@@ -26,13 +26,13 @@ services:
       --port 5000
       --backend-store-uri sqlite:////mlflow/mlflow.db
       --default-artifact-root /mlflow/artifacts
-      --allowed-hosts "mlflow,mlflow:5000,localhost,localhost:5000,127.0.0.1,127.0.0.1:5000"
+      --allowed-hosts "mlflow,mlflow:5000,localhost,localhost:5001,127.0.0.1,127.0.0.1:5001"
     restart: always
   rag_app:
     build: .
     #: rag_app
     ports:
-      - "8000:8000"
+      - "8001:8000"
     environment:
       - MLFLOW_TRACKING_URI=http://mlflow:5000
       - PHOENIX_COLLECTOR_ENDPOINT=http://phoenix:6006/v1/traces
