@@ -50,6 +50,13 @@ def api_client():
     return TestClient(app)
 
 
+def test_root_serves_chat_page(api_client):
+    response = api_client.get("/")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert "/chat" in response.text and "/feedback" in response.text
+
+
 @patch.object(main.retriever.__class__, "invoke")
 @patch.object(main.llm.__class__, "invoke")
 def test_chat_endpoint_success(mock_llm_invoke, mock_retriever_invoke, api_client):

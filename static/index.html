@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Technical Fest 2026 Assistant</title>
+<style>
+  :root { color-scheme: light dark; --accent: #4f46e5; --line: #8883; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100dvh; display: flex; flex-direction: column;
+         font: 16px/1.5 system-ui, sans-serif; }
+  header, main, form { width: 100%; max-width: 720px; margin: 0 auto; padding: 12px 16px; }
+  header { border-bottom: 1px solid var(--line); }
+  h1 { font-size: 1.1rem; margin: 0; }
+  header p { margin: 2px 0 0; font-size: .85rem; opacity: .7; }
+  main { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+  .msg { max-width: 85%; padding: 10px 14px; border-radius: 14px; white-space: pre-wrap;
+         overflow-wrap: anywhere; }
+  .user { align-self: flex-end; background: var(--accent); color: #fff; }
+  .bot { align-self: flex-start; background: #8881; }
+  .error { color: #dc2626; }
+  .rate { display: flex; gap: 6px; margin-top: -6px; font-size: .8rem; align-items: center; }
+  button { font: inherit; border-radius: 10px; border: 1px solid var(--line);
+           background: transparent; color: inherit; cursor: pointer; padding: 4px 10px; }
+  button:disabled { opacity: .45; cursor: default; }
+  form { display: flex; gap: 8px; }
+  input { flex: 1; min-width: 0; font: inherit; padding: 10px 12px; border-radius: 10px;
+          border: 1px solid var(--line); background: transparent; color: inherit; }
+  form button { background: var(--accent); color: #fff; border: 0; padding: 10px 18px; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>Technical Fest 2026 Assistant</h1>
+    <p>Ask about events, venues, timings and rules.</p>
+  </header>
+  <main id="log" aria-live="polite"></main>
+  <form id="form">
+    <input id="q" placeholder="Where is the Food Court?" aria-label="Your question" autocomplete="off" required autofocus>
+    <button id="send">Send</button>
+  </form>
+
+<script>
+  const log = document.getElementById('log'), q = document.getElementById('q'),
+        send = document.getElementById('send');
+  let sessionId = null;
+
+  // textContent everywhere: model output must never be parsed as HTML.
+  function add(cls, text) {
+    const el = document.createElement('div');
+    el.className = cls;
+    el.textContent = text;
+    log.append(el);
+    log.scrollTop = log.scrollHeight;
+    return el;
+  }
+
+  async function post(path, body) {
+    const res = await fetch(path, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(res.status);
+    return res.json();
+  }
+
+  function addRating(messageId) {
+    const row = add('rate', '');
+    const status = document.createElement('span');
+    for (const [icon, rating, label] of [['👍', 'up', 'Good answer'], ['👎', 'down', 'Bad answer']]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = icon;
+      b.setAttribute('aria-label', label);
+      b.onclick = async () => {
+        const buttons = row.querySelectorAll('button');
+        buttons.forEach(x => x.disabled = true);
+        try {
+          await post('/feedback', {session_id: sessionId, message_id: messageId, rating});
+          status.textContent = 'Thanks!';
+        } catch {
+          status.textContent = 'Could not save, try again.';
+          buttons.forEach(x => x.disabled = false);
+        }
+      };
+      row.append(b);
+    }
+    row.append(status);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  document.getElementById('form').onsubmit = async e => {
+    e.preventDefault();
+    const question = q.value.trim();
+    if (!question || send.disabled) return;
+    add('msg user', question);
+    q.value = '';
+    send.disabled = true;
+    const reply = add('msg bot', 'Thinking...');
+    try {
+      const data = await post('/chat', {question, session_id: sessionId});
+      sessionId = data.session_id;
+      reply.textContent = data.answer;
+      addRating(data.message_id);
+    } catch {
+      reply.textContent = 'Something went wrong. Please try again in a minute.';
+      reply.classList.add('error');
+    }
+    send.disabled = false;
+    q.focus();
+  };
+</script>
+</body>
+</html>

@@ -28,6 +28,9 @@ on boot and holds 8000/5000/6006/4317 (see `DEBUGGING_LOG.md` Case 14). Containe
 ports and service-to-service URLs (`mlflow:5000`, `phoenix:6006`) are unchanged, so Jenkins
 (which uses `docker compose exec`) is unaffected. Host-side clients read `.env`.
 
+The chat UI is a single static page, `static/index.html`, served by the app at `/`
+(http://localhost:8001/ with the compose stack). No build step; it calls `/chat` and `/feedback`.
+
 Copy `.env.example` to `.env` and fill in keys before running. `ADMIN_TOKEN` protects
 the `/admin/reload-index` endpoint that the monitor uses to trigger hot-swaps.
 
@@ -88,8 +91,8 @@ re-stamp is needed before the thresholds can be trusted again.
 
 ## CI/CD (Jenkins)
 
-`JenkinsFile` runs on every build: builds the `rag_app` image, brings up the full docker
-compose stack, runs `dvc pull` for data sync, runs pytest inside the container, then runs
+`JenkinsFile` polls GitHub every ~5 minutes (`pollSCM`) and on each build: builds the `rag_app`
+image, brings up the full docker compose stack (on CI-only host ports), runs pytest inside the container, then runs
 `monitor.py` (the self-healing check), then re-queries the latest MLflow run as a final
 quality gate that fails the build if metrics are still below threshold after healing.
 

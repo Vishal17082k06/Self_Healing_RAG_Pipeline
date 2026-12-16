@@ -18,6 +18,7 @@ import uuid
 import mlflow
 from fastapi import FastAPI, HTTPException, Header
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from langchain_community.document_loaders import TextLoader
 from langchain_text_splitters import CharacterTextSplitter
@@ -234,6 +235,10 @@ class FeedbackRequest(BaseModel):
     rating: str
     tags: list[str] = []
     comment: str | None = None
+
+@app.get("/", include_in_schema=False)
+async def chat_page():
+    return FileResponse(os.path.join(os.path.dirname(__file__), "static", "index.html"))
 
 @app.post("/chat")
 async def chat_endpoint(request: ChatRequest):

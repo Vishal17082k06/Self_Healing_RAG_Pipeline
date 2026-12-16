@@ -1,6 +1,9 @@
 pipeline {
     agent any
 
+    // Check GitHub for new commits about every 5 minutes and build if there are any.
+    triggers { pollSCM('H/5 * * * *') }
+
     environment {
         OPENAI_API_KEY = credentials('openai-api-key')
         GEMINI_API_KEY = credentials('gemini-api-key')
