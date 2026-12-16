@@ -10,6 +10,6 @@
     "context_precision_min": 0.8,
     "answer_relevancy_answerable_min": 0.85
   },
-  "questions_hash": "83d5e9e6a9fc48dc7b5fb8dccf1fcd7532f972eb0cd2278e2a60146950e23325",
+  "questions_hash": "3cc943b8dd9d35f4d1e9a6503e7653996f903c55d1b3772ca74997e5ce8af7a8",
   "note": "answer_relevancy_overall is not used for healing triggers \u2014 it conflates correct refusals with poor answers. answer_relevancy_answerable is computed only on questions expected to have a real answer and is safe to use as a trigger threshold. questions_hash is the sha256 of test_questions.json at the time these thresholds were calibrated \u2014 monitor.py warns (does not fail) if it no longer matches, see generate_eval_questions.py. Re-baselined 2026-12-13 after the Groq->Gemini migration: scores from one full eval.py run (15 questions) with the app on gemini-3.1-flash-lite and the judge on gemini-3.5-flash-lite, rounded to 2 decimals; thresholds were deliberately left unchanged. One run of an LLM judge is noisy, so treat small differences as noise."
 }

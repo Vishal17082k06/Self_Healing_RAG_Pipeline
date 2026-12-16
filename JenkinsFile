@@ -5,6 +5,12 @@ pipeline {
         OPENAI_API_KEY = credentials('openai-api-key')
         GEMINI_API_KEY = credentials('gemini-api-key')
         ADMIN_TOKEN = credentials('admin-token')
+        // Host ports for CI only, so a dev stack on 8001/5001/6007/4318 cannot block the build.
+        // (CI talks to the containers with `docker compose exec`, never through these ports.)
+        APP_HOST_PORT = '18001'
+        MLFLOW_HOST_PORT = '15001'
+        PHOENIX_HOST_PORT = '16007'
+        OTLP_HOST_PORT = '14318'
     }
 
     stages {
@@ -24,8 +30,6 @@ pipeline {
             steps {
                 sh 'docker compose up -d mlflow phoenix rag_app'
                 
-                sh 'docker compose exec -T rag_app dvc pull || echo "DVC pull skipped or no remote configured"'
-
                 sh '''
                   ready=false
                   for i in $(seq 1 60); do
@@ -49,7 +53,7 @@ pipeline {
         stage('Run Container Integration Tests') {
             steps {
                 sh '''
-                    docker compose exec -T -e PYTHONPATH=. rag_app pytest -v || echo "Container unit tests completed with warnings."
+                    docker compose exec -T -e PYTHONPATH=. rag_app pytest -v
                 '''
             }
         }

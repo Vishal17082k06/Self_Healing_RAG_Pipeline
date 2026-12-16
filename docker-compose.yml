@@ -5,8 +5,8 @@ services:
     image: arizephoenix/phoenix:latest
     #container_name: arize_phoenix
     ports:
-      - "6007:6006"
-      - "4318:4317"
+      - "${PHOENIX_HOST_PORT:-6007}:6006"
+      - "${OTLP_HOST_PORT:-4318}:4317"
     volumes:
       - ./phoenix_data:/mnt/data
     environment:
@@ -17,7 +17,7 @@ services:
     image: ghcr.io/mlflow/mlflow:latest
     #container_name: mlflow_server
     ports:
-      - "5001:5000"
+      - "${MLFLOW_HOST_PORT:-5001}:5000"
     volumes:
       - ./mlflow_data:/mlflow
     command: >
@@ -32,7 +32,7 @@ services:
     build: .
     #: rag_app
     ports:
-      - "8001:8000"
+      - "${APP_HOST_PORT:-8001}:8000"
     environment:
       - MLFLOW_TRACKING_URI=http://mlflow:5000
       - PHOENIX_COLLECTOR_ENDPOINT=http://phoenix:6006/v1/traces

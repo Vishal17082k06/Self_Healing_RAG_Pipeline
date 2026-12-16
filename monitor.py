@@ -33,6 +33,12 @@ def load_baseline():
     with open("baseline_metrics.json", "r") as f:
         return json.load(f)
 
+def questions_file_hash(path="test_questions.json"):
+    """SHA-256 of the file with CRLF folded to LF, so a Windows checkout and the
+    Linux CI checkout of the same git blob give the same hash."""
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read().replace(b"\r\n", b"\n")).hexdigest()
+
 def check_questions_staleness(baseline, current_questions_hash):
     """Warns (does not fail the build) when test_questions.json has changed since
     baseline_metrics.json's thresholds were last calibrated against it — see
@@ -146,8 +152,7 @@ def run_monitor():
     baseline = load_baseline()
 
     with mlflow.start_run(run_name="monitor_check"):
-        with open("test_questions.json", "rb") as f:
-            current_questions_hash = hashlib.sha256(f.read()).hexdigest()
+        current_questions_hash = questions_file_hash()
         staleness_warning = check_questions_staleness(baseline, current_questions_hash)
         if staleness_warning:
             print(f"\n WARNING: {staleness_warning}")
